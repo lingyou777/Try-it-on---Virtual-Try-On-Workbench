@@ -9,6 +9,10 @@
 * **像素级滑杆对比与历史记录**：主展示区支持 `效果图 / 原图 / 滑杆对比` 切换、历史生成缩略条与一键下载。
 * **穿搭收藏夹（独立落盘）**：收藏穿搭时自动将成品图独立保存到本地收藏目录，并与人物照、单品配方、提示词绑定存储，删除历史记录不影响收藏，支持一键「加载这套搭配」回到工作台继续微调。
 * **网页可视化 API / 中转站配置**：无需修改代码，点击顶部状态胶囊即可配置 Gemini / OpenAI API Key、中转站 Base URL、Gemini 协议模式（官方 `interactions` 或中转通用 `generate_content`）以及自定义中转模型名。
+<img width="1085" height="1450" alt="outfit_a179c0b8" src="https://github.com/user-attachments/assets/235b2f24-01da-4e0f-91bd-6dd369c0f61a" />
+<img width="2559" height="1264" alt="008b9ce6-5982-4144-8628-a989fbbd214e" src="https://github.com/user-attachments/assets/97fd87dc-46a3-4d31-96a1-5b4aa5a21728" />
+
+
 
 ---
 
