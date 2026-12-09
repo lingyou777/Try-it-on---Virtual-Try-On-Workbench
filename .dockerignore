@@ -1,0 +1,14 @@
+.git/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+data/
+img4TryOn/
+tests/
+frontend/fonts/*.ttf
+frontend/fonts/*.otf
+frontend/fonts/*.woff2
+.DS_Store
+Thumbs.db

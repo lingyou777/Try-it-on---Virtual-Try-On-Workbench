@@ -1,0 +1,26 @@
+services:
+  try-it-on:
+    build:
+      context: .
+      args:
+        # 设为 true 可在构建镜像时内置朱雀仿宋/思源宋体/思源黑体/霞鹜文楷（镜像体积约 +75MB）
+        INSTALL_FONTS: "false"
+    image: try-it-on:latest
+    container_name: try-it-on
+    ports:
+      - "8000:8000"
+    volumes:
+      # 持久化数据库、衣柜素材、生成记录、收藏成品图与网页端 API 配置
+      - ./data:/app/data
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8000
+      - OUTFIT_DATA_DIR=/app/data
+      - OUTFIT_FAVORITES_DIR=/app/data/favorites
+      # 也可直接在网页右上角「API 设置」填写密钥，无需在此写死
+      # - GEMINI_API_KEY=
+      # - GEMINI_BASE_URL=
+      # - GEMINI_PROTOCOL=interactions
+      # - OPENAI_API_KEY=
+      # - OPENAI_BASE_URL=https://api.openai.com/v1
+    restart: unless-stopped

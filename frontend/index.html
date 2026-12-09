@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Try it on — 虚拟试穿操作台</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark"></span>
+        <span class="brand-title">Try it on</span>
+        <span class="brand-sub">VIRTUAL TRY-ON WORKBENCH</span>
+      </div>
+
+      <div class="topbar-controls">
+        <button id="openSettingsBtn" class="status-pill status-btn" type="button" title="配置 Gemini / OpenAI API Key、中转站 Base URL 与自定义模型">
+          检查配置中…
+        </button>
+
+        <label class="control-group" title="生图模型">
+          <span class="control-label">模型</span>
+          <select id="modelSelect" class="select-minimal"></select>
+        </label>
+
+        <label class="control-group" title="输出分辨率">
+          <span class="control-label">分辨率</span>
+          <select id="sizeSelect" class="select-minimal"></select>
+        </label>
+
+        <label class="control-group" title="输出比例">
+          <span class="control-label">比例</span>
+          <select id="ratioSelect" class="select-minimal"></select>
+        </label>
+
+        <button id="openLookbookBtn" class="btn btn-outline" type="button">
+          穿搭收藏夹 <span id="lookbookCount" class="count-badge">0</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workbench Body -->
+    <div class="workbench">
+      <!-- Left Sidebar: Avatar + Wardrobe -->
+      <aside class="sidebar">
+        <!-- Section 1: Avatar Library -->
+        <section class="panel panel-avatar" data-drop-category="avatar">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <h2 class="panel-title">人物原始图</h2>
+              <span class="panel-hint">点击选主图 · 最多附加 2 张人脸参考</span>
+            </div>
+            <button id="uploadAvatarBtn" class="btn btn-sm btn-solid" type="button">+ 上传</button>
+            <input id="avatarFileInput" type="file" accept="image/*" multiple hidden />
+          </div>
+          <div id="avatarGrid" class="thumb-grid thumb-grid-avatar"></div>
+        </section>
+
+        <!-- Section 2: Wardrobe Library -->
+        <section class="panel panel-wardrobe" id="wardrobePanel">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <h2 class="panel-title">服饰图库</h2>
+              <span id="wardrobeHint" class="panel-hint">点击选中上身 · 再次点击取消</span>
+            </div>
+            <button id="uploadGarmentBtn" class="btn btn-sm btn-solid" type="button">+ 上传上装</button>
+            <input id="garmentFileInput" type="file" accept="image/*" multiple hidden />
+          </div>
+
+          <nav class="category-tabs" id="categoryTabs" role="tablist">
+            <button class="tab-btn active" data-category="top" role="tab" type="button">
+              上装 <span class="tab-count" data-count-for="top">0</span><span class="tab-dot" data-dot-for="top"></span>
+            </button>
+            <button class="tab-btn" data-category="bottom" role="tab" type="button">
+              下装 <span class="tab-count" data-count-for="bottom">0</span><span class="tab-dot" data-dot-for="bottom"></span>
+            </button>
+            <button class="tab-btn" data-category="shoes" role="tab" type="button">
+              鞋子 <span class="tab-count" data-count-for="shoes">0</span><span class="tab-dot" data-dot-for="shoes"></span>
+            </button>
+            <button class="tab-btn" data-category="inner" role="tab" type="button">
+              内搭 <span class="tab-count" data-count-for="inner">0</span><span class="tab-dot" data-dot-for="inner"></span>
+            </button>
+            <button class="tab-btn" data-category="accessory" role="tab" type="button">
+              配饰 <span class="tab-count" data-count-for="accessory">0</span><span class="tab-dot" data-dot-for="accessory"></span>
+            </button>
+          </nav>
+
+          <div id="wardrobeGrid" class="thumb-grid thumb-grid-wardrobe"></div>
+        </section>
+      </aside>
+
+      <!-- Right Main Stage -->
+      <main class="stage-column">
+        <!-- Active Outfit Slots Bar -->
+        <div class="slots-bar">
+          <div class="slots-list" id="activeSlotsList"></div>
+          <div class="slots-actions">
+            <button id="saveRecipeBtn" class="btn btn-sm btn-outline" type="button" title="将当前固定搭配直接存入收藏夹">
+              保存搭配
+            </button>
+            <button id="clearSlotsBtn" class="btn btn-sm btn-ghost" type="button">清空服饰</button>
+          </div>
+        </div>
+
+        <!-- Primary Display Canvas -->
+        <div class="canvas-stage" id="canvasStage">
+          <!-- Floating Canvas Toolbar -->
+          <div class="canvas-toolbar" id="canvasToolbar" hidden>
+            <div class="segmented" id="viewModeGroup">
+              <button class="seg-btn active" data-mode="generated" type="button">效果图</button>
+              <button class="seg-btn" data-mode="original" type="button">原图</button>
+              <button class="seg-btn" data-mode="compare" type="button">滑杆对比</button>
+            </div>
+            <div class="canvas-toolbar-right">
+              <button id="favoriteResultBtn" class="btn btn-sm btn-outline" type="button">收藏穿搭</button>
+              <a id="downloadResultBtn" class="btn btn-sm btn-outline" download="outfit-tryon.png">下载原图</a>
+            </div>
+          </div>
+
+          <!-- Empty State -->
+          <div class="canvas-empty" id="canvasEmpty">
+            <div class="empty-box">
+              <div class="empty-title">准备开始虚拟试穿</div>
+              <ol class="empty-steps">
+                <li>在左侧「人物原始图」上传并点选 1 张全身照作为主底图</li>
+                <li>在「服饰图库」分别上传并选择上装、下装、鞋子（内搭/配饰可选）</li>
+                <li>点击下方「生成穿搭」，即可查看试穿效果与原图对比</li>
+              </ol>
+            </div>
+          </div>
+
+          <!-- Single Image View (Avatar Preview / Original / Generated) -->
+          <div class="canvas-image-wrap" id="singleViewWrap" hidden>
+            <img id="singleViewImg" class="stage-img" alt="穿搭展示图" />
+            <div id="singleViewBadge" class="stage-badge" hidden></div>
+          </div>
+
+          <!-- Split Slider Compare View -->
+          <div class="compare-wrap" id="compareViewWrap" hidden>
+            <div class="compare-frame" id="compareFrame">
+              <img id="compareGeneratedImg" class="compare-layer" alt="生成效果图" />
+              <img id="compareOriginalImg" class="compare-layer compare-layer-top" alt="人物原图" />
+              <div class="compare-divider" id="compareDivider">
+                <div class="compare-handle">‹ ›</div>
+              </div>
+              <span class="compare-label compare-label-left">原图</span>
+              <span class="compare-label compare-label-right">效果图</span>
+              <input id="compareRange" class="compare-range" type="range" min="0" max="100" value="50" aria-label="对比滑杆" />
+            </div>
+          </div>
+
+          <!-- Loading Overlay -->
+          <div class="loading-overlay" id="loadingOverlay" hidden>
+            <div class="loading-card">
+              <div class="loading-bar"><span></span></div>
+              <div class="loading-title" id="loadingTitle">正在调用 Nano Banana 生成试穿图…</div>
+              <div class="loading-meta" id="loadingTimer">已耗时 0s · 请勿重复点击</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom History & Prompt Control Dock -->
+        <div class="control-dock">
+          <!-- Session History Strip -->
+          <div class="history-strip" id="historyStrip" hidden>
+            <div class="history-label">历史生成</div>
+            <div class="history-list" id="historyList"></div>
+          </div>
+
+          <!-- Prompt & Generate Controls -->
+          <div class="prompt-row">
+            <div class="prompt-input-wrap">
+              <textarea
+                id="userPromptInput"
+                class="prompt-textarea"
+                rows="2"
+                placeholder="微调提示词（可选）：例如「外套敞开、内搭塞进裤腰、裤脚自然落在鞋面上」 — Ctrl+Enter 快速生成"
+              ></textarea>
+              <div class="prompt-foot">
+                <span class="prompt-boundary-note">默认系统边界：仅替换所选服饰，严格保留人物五官、真实体型、站姿与原始背景</span>
+                <button id="viewSystemPromptBtn" class="link-btn" type="button">查看默认系统提示词</button>
+              </div>
+            </div>
+            <div class="prompt-actions">
+              <button id="refineBtn" class="btn btn-outline btn-tall" type="button" disabled title="基于当前展示的效果图继续对话微调">
+                基于当前图微调
+              </button>
+              <button id="generateBtn" class="btn btn-solid btn-tall" type="button">
+                生成穿搭
+              </button>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Lookbook Slide-over Drawer -->
+  <div class="drawer-backdrop" id="lookbookBackdrop" hidden></div>
+  <aside class="drawer" id="lookbookDrawer" aria-hidden="true">
+    <div class="drawer-header">
+      <div>
+        <h2 class="drawer-title">穿搭收藏夹</h2>
+        <p class="drawer-sub">收藏的成品图与固定搭配配方，支持一键加载回操作台</p>
+      </div>
+      <button id="closeLookbookBtn" class="icon-btn" type="button" aria-label="关闭">✕</button>
+    </div>
+    <div class="drawer-body" id="lookbookList"></div>
+  </aside>
+
+  <!-- Image Lightbox Modal -->
+  <div class="modal-backdrop" id="lightboxModal" hidden>
+    <div class="modal modal-lightbox">
+      <div class="modal-header">
+        <span id="lightboxTitle" class="modal-title">图片预览</span>
+        <button id="closeLightboxBtn" class="icon-btn" type="button">✕</button>
+      </div>
+      <div class="modal-body lightbox-body">
+        <img id="lightboxImg" alt="大图预览" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Default System Prompt Modal -->
+  <div class="modal-backdrop" id="systemPromptModal" hidden>
+    <div class="modal modal-text">
+      <div class="modal-header">
+        <span class="modal-title">默认系统提示词与生成边界</span>
+        <button id="closeSystemPromptBtn" class="icon-btn" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">
+          每次点击「生成穿搭」时，后端会自动将下方边界规则与你选中的各部位图片编号映射拼接后发给生图模型；你在输入框写的微调提示词会作为补充穿搭指令附加在末尾。
+        </p>
+        <pre id="systemPromptContent" class="prompt-pre"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- API & Relay Settings Modal -->
+  <div class="modal-backdrop" id="settingsModal" hidden>
+    <div class="modal modal-settings">
+      <div class="modal-header">
+        <span class="modal-title">API 与中转站配置</span>
+        <button id="closeSettingsBtn" class="icon-btn" type="button">✕</button>
+      </div>
+      <div class="modal-body settings-body">
+        <p class="modal-desc">
+          所有密钥仅保存在本地 Python 后端 <code>data/settings.json</code>（或 <code>.env</code>），不会暴露到前端。留空密钥输入框将保留当前已保存的 Key。
+        </p>
+
+        <div class="settings-section">
+          <div class="settings-section-head">
+            <span class="settings-section-title">Google Gemini（Nano Banana 系列）</span>
+            <span id="geminiKeyHint" class="settings-key-hint">未配置</span>
+          </div>
+          <div class="settings-grid">
+            <label class="field-group">
+              <span class="field-label">Gemini API Key</span>
+              <input id="geminiKeyInput" class="text-input" type="password" autocomplete="off" placeholder="输入新的 GEMINI_API_KEY（留空则不修改）" />
+            </label>
+            <label class="field-group">
+              <span class="field-label">Gemini Base URL（可选，中转站地址）</span>
+              <input id="geminiBaseUrlInput" class="text-input" type="text" placeholder="留空走 Google 官方；中转站如 https://your-relay.com" />
+            </label>
+            <label class="field-group">
+              <span class="field-label">Gemini 协议模式</span>
+              <select id="geminiProtocolSelect" class="select-full">
+                <option value="interactions">官方 Interactions API（默认，支持多轮 interaction_id）</option>
+                <option value="generate_content">中转站兼容 REST（:generateContent，推荐中转站使用）</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="settings-section-head">
+            <span class="settings-section-title">OpenAI / 通用中转站（GPT Image & Chat 生图）</span>
+            <span id="openaiKeyHint" class="settings-key-hint">未配置</span>
+          </div>
+          <div class="settings-grid">
+            <label class="field-group">
+              <span class="field-label">OpenAI / 中转站 API Key</span>
+              <input id="openaiKeyInput" class="text-input" type="password" autocomplete="off" placeholder="输入新的 OPENAI_API_KEY（留空则不修改）" />
+            </label>
+            <label class="field-group">
+              <span class="field-label">OpenAI Base URL</span>
+              <input id="openaiBaseUrlInput" class="text-input" type="text" placeholder="https://api.openai.com/v1 或中转站 https://your-relay.com/v1" />
+            </label>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="settings-section-head">
+            <span class="settings-section-title">自定义中转模型（可选）</span>
+            <span class="settings-key-hint">适配中转站自定义模型名</span>
+          </div>
+          <div id="customModelsList" class="custom-models-list"></div>
+          <div class="custom-model-add">
+            <input id="customModelIdInput" class="text-input" type="text" placeholder="模型 ID，如 gemini-3-pro-image-preview" />
+            <select id="customModelProviderSelect" class="select-minimal select-provider">
+              <option value="openai_chat">OpenAI Chat</option>
+              <option value="openai_images">OpenAI Images</option>
+              <option value="gemini">Gemini 协议</option>
+            </select>
+            <button id="addCustomModelBtn" class="btn btn-outline" type="button">+ 添加</button>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button id="cancelSettingsBtn" class="btn btn-outline" type="button">取消</button>
+          <button id="saveSettingsBtn" class="btn btn-solid" type="button">保存配置</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Save Favorite Title Modal -->
+  <div class="modal-backdrop" id="saveFavoriteModal" hidden>
+    <div class="modal modal-small">
+      <div class="modal-header">
+        <span id="saveFavoriteModalTitle" class="modal-title">存入穿搭收藏夹</span>
+        <button id="closeSaveFavoriteBtn" class="icon-btn" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="field-label" for="favoriteTitleInput">搭配名称</label>
+        <input id="favoriteTitleInput" class="text-input" type="text" maxlength="50" placeholder="例如：春季通勤风 / 周末休闲全黑" />
+        <label class="checkbox-row" id="includeResultWrap" hidden>
+          <input id="includeResultCheckbox" type="checkbox" checked />
+          <span>同时保存当前展示的效果图到 <code id="favoritesDirLabel">data/favorites</code></span>
+        </label>
+        <div class="modal-actions">
+          <button id="cancelSaveFavoriteBtn" class="btn btn-outline" type="button">取消</button>
+          <button id="confirmSaveFavoriteBtn" class="btn btn-solid" type="button">确认收藏</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast" class="toast" hidden></div>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

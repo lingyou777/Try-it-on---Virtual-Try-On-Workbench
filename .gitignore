@@ -1,0 +1,20 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Local secrets & runtime user data (NEVER commit personal photos or keys)
+.env
+data/
+img4TryOn/
+
+# Large optional HD fonts (downloadable via scripts/fetch_fonts.py)
+frontend/fonts/*.ttf
+frontend/fonts/*.otf
+frontend/fonts/*.woff2
+
+# OS metadata
+.DS_Store
+Thumbs.db
