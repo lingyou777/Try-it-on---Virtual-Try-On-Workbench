@@ -30,6 +30,7 @@ from backend.db import Database, utc_now_iso
 from backend.image_utils import (
     extension_for_mime,
     infer_closest_aspect_ratio,
+    read_image_dimensions,
     validate_and_normalize_upload,
 )
 from backend.tryon_service import DEFAULT_SYSTEM_PROMPT, TryOnService
@@ -101,6 +102,14 @@ def _sanitize_filename_stem(title: str, fallback: str) -> str:
     cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", (title or "").strip())
     cleaned = re.sub(r"\s+", " ", cleaned).strip(" .")
     return cleaned[:48] if cleaned else fallback
+
+
+async def _read_upload_bytes_limited(file: UploadFile, max_bytes: int) -> bytes:
+    """UploadFile is already spooled; read one extra byte to detect overflow."""
+    data = await file.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise HTTPException(status_code=413, detail="单张图片不能超过 20MB。")
+    return data
 
 
 def create_app(
@@ -219,9 +228,9 @@ def create_app(
         if category not in ASSET_CATEGORIES:
             raise HTTPException(status_code=400, detail=f"不支持的分类: {category}")
 
-        raw_bytes = await file.read()
-        if len(raw_bytes) > MAX_UPLOAD_BYTES:
+        if file.size is not None and file.size > MAX_UPLOAD_BYTES:
             raise HTTPException(status_code=413, detail="单张图片不能超过 20MB。")
+        raw_bytes = await _read_upload_bytes_limited(file, MAX_UPLOAD_BYTES)
 
         try:
             norm_bytes, mime_type, width, height, ext = validate_and_normalize_upload(
@@ -412,18 +421,20 @@ def create_app(
             if fav and fav.get("preview_filename"):
                 fav_candidate = resolved_favorites_dir / fav["preview_filename"]
                 gen_candidate = generated_dir / fav["preview_filename"]
-                if fav_candidate.exists():
+                if fav_candidate.is_file():
                     source_image_path = fav_candidate
-                elif gen_candidate.exists():
+                elif gen_candidate.is_file():
                     source_image_path = gen_candidate
 
                 if source_image_path is not None:
-                    avatar = db.get_asset(fav["avatar_id"]) if fav.get("avatar_id") else None
-                    inferred_ratio = (
-                        infer_closest_aspect_ratio(avatar["width"], avatar["height"])
-                        if avatar
-                        else "3:4"
-                    )
+                    try:
+                        img_width, img_height = read_image_dimensions(source_image_path)
+                    except ValueError as exc:
+                        raise HTTPException(
+                            status_code=400,
+                            detail=f"收藏成品图已损坏或无法读取，无法继续微调：{exc}",
+                        ) from exc
+                    inferred_ratio = infer_closest_aspect_ratio(img_width, img_height)
                     parent = {
                         "id": None,
                         "avatar_id": fav.get("avatar_id") or "",
@@ -434,7 +445,7 @@ def create_app(
                         "filename": fav["preview_filename"],
                     }
 
-        if not parent or source_image_path is None or not source_image_path.exists():
+        if not parent or source_image_path is None or not source_image_path.is_file():
             raise HTTPException(status_code=404, detail="找不到要微调的历史生成记录或收藏成品图。")
 
         resolved_ratio = (
@@ -530,23 +541,38 @@ def create_app(
 
     @app.post("/api/favorites")
     def create_favorite(req: FavoriteCreateRequest) -> dict[str, Any]:
+        generation_id = (req.generation_id or "").strip() or None
+        source_favorite_id = (req.source_favorite_id or "").strip() or None
         source_file: Path | None = None
-        if req.generation_id:
-            gen = db.get_generation(req.generation_id)
+        if generation_id:
+            gen = db.get_generation(generation_id)
             if not gen:
                 raise HTTPException(status_code=404, detail="关联的生成记录不存在。")
             candidate = generated_dir / gen["filename"]
-            if candidate.exists():
-                source_file = candidate
-        elif req.source_favorite_id:
-            src_fav = db.get_favorite(req.source_favorite_id)
-            if src_fav and src_fav.get("preview_filename"):
-                fav_candidate = resolved_favorites_dir / src_fav["preview_filename"]
-                gen_candidate = generated_dir / src_fav["preview_filename"]
-                if fav_candidate.exists():
-                    source_file = fav_candidate
-                elif gen_candidate.exists():
-                    source_file = gen_candidate
+            if not candidate.is_file():
+                raise HTTPException(
+                    status_code=404, detail="关联的生成效果图文件已缺失，无法收藏。"
+                )
+            source_file = candidate
+        elif source_favorite_id:
+            src_fav = db.get_favorite(source_favorite_id)
+            if not src_fav:
+                raise HTTPException(status_code=404, detail="关联的源收藏记录不存在。")
+            preview_filename = src_fav.get("preview_filename")
+            if not preview_filename:
+                raise HTTPException(
+                    status_code=404, detail="关联的源收藏不包含成品图，无法收藏效果图。"
+                )
+            fav_candidate = resolved_favorites_dir / preview_filename
+            gen_candidate = generated_dir / preview_filename
+            if fav_candidate.is_file():
+                source_file = fav_candidate
+            elif gen_candidate.is_file():
+                source_file = gen_candidate
+            else:
+                raise HTTPException(
+                    status_code=404, detail="关联的源收藏成品图文件已缺失，无法收藏。"
+                )
 
         has_any_slot = any(
             [
@@ -584,7 +610,7 @@ def create_app(
                 "accessories": list(dict.fromkeys(req.slots.accessories)),
             },
             "user_prompt": req.user_prompt.strip(),
-            "generation_id": req.generation_id,
+            "generation_id": generation_id,
             "preview_filename": saved_filename,
             "created_at": utc_now_iso(),
         }

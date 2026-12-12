@@ -4,15 +4,14 @@
 
 ## 核心功能
 
-* **个人衣柜与试穿槽位**：左侧栏区分「人物原始图」（1 张主底图 + 最多 2 张辅助人脸参考）与「服饰图库」（`上装` / `下装` / `鞋子` / `内搭` / `配饰`），支持拖拽批量上传、点选上身与留空，配饰支持多选。
+* **人物与衣橱**：选择一张人物照和任意一件单品即可试穿，不必凑齐一整套。支持拖拽批量上传、最多 2 张人物参考图，以及上装、下装、鞋子、内搭和最多 4 件配饰。
 * **严格换装边界 + 自定义微调**：内置「仅替换所选服饰，严格保留人物五官、真实体型、站姿与背景」的系统提示词边界；底部支持自定义微调提示词以及基于当前效果图的**多轮对话微调**。
 * **像素级滑杆对比与历史记录**：主展示区支持 `效果图 / 原图 / 滑杆对比` 切换、历史生成缩略条与一键下载。
 * **穿搭收藏夹（独立落盘）**：收藏穿搭时自动将成品图独立保存到本地收藏目录，并与人物照、单品配方、提示词绑定存储，删除历史记录不影响收藏，支持一键「加载这套搭配」回到工作台继续微调。
-* **网页可视化 API / 中转站配置**：无需修改代码，点击顶部状态胶囊即可配置 Gemini / OpenAI API Key、中转站 Base URL、Gemini 协议模式（官方 `interactions` 或中转通用 `generate_content`）以及自定义中转模型名。
+* **生成参数与 API 配置**：在顶部「生成参数」中选择模型、分辨率和画幅，或查看默认提示词。API 设置支持配置密钥、中转站地址、协议和自定义模型。
+
 <img width="1085" height="1450" alt="outfit_a179c0b8" src="https://github.com/user-attachments/assets/235b2f24-01da-4e0f-91bd-6dd369c0f61a" />
 <img width="2559" height="1264" alt="008b9ce6-5982-4144-8628-a989fbbd214e" src="https://github.com/user-attachments/assets/97fd87dc-46a3-4d31-96a1-5b4aa5a21728" />
-
-
 
 ---
 
@@ -51,7 +50,7 @@ python run.py --open-browser
 
 ## 配置 API Key 与中转站
 
-服务启动后，**推荐直接在网页右上角点击「配置 API / 中转站」弹窗填入**：
+服务启动后，打开右上角的 API 设置，填写所用模型对应的配置：
 
 * **Google Gemini**：填写 `GEMINI_API_KEY`，使用中转站时填 `GEMINI_BASE_URL` 并将协议模式切为 `generate_content`（官方 Google AI Studio 默认使用 `interactions`）。
 * **OpenAI / 通用中转站**：填写 `OPENAI_API_KEY` 与 `OPENAI_BASE_URL`（如 `https://your-relay.com/v1`）。
@@ -93,6 +92,18 @@ Docker 构建时也可通过 `--build-arg INSTALL_FONTS=true`（或在 `docker-c
 pytest -v
 ```
 
+浏览器回归测试是可选项。它在临时目录启动独立工作台，用模拟服务返回测试图片，不调用真实生图接口。未安装 Playwright 时会跳过这组测试。
+
+```bash
+python -m pip install playwright
+python -m playwright install chromium
+python -m pytest tests/test_workbench_ui.py -v
+```
+
+也可以设置环境变量 `TRYON_BROWSER=chrome` 使用已安装的 Chrome，省去下载 Chromium 的步骤。
+
 ## License
 
 本项目代码基于 [MIT License](LICENSE) 开源。
+
+空衣柜的[人物照](https://images.unsplash.com/photo-1539109136881-3be0616acf4b)与[夹克照](https://images.unsplash.com/photo-1551028719-00167b16eac5)来自 Unsplash，仅作本地界面示例，不作为试穿请求的输入。

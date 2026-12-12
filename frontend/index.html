@@ -3,57 +3,129 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Try it on — 虚拟试穿操作台</title>
+  <title>Try it on — 虚拟试衣镜</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- Top Header -->
+    <!-- Compact Editorial Brand Bar -->
     <header class="topbar">
       <div class="brand">
-        <span class="brand-mark"></span>
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="2.5" width="16" height="19" rx="8" />
+            <line x1="9" y1="8" x2="11.5" y2="5.5" />
+            <line x1="9" y1="12" x2="13.5" y2="7.5" />
+          </svg>
+        </span>
         <span class="brand-title">Try it on</span>
-        <span class="brand-sub">VIRTUAL TRY-ON WORKBENCH</span>
+        <span class="brand-sub">虚拟试衣镜</span>
       </div>
 
       <div class="topbar-controls">
-        <button id="openSettingsBtn" class="status-pill status-btn" type="button" title="配置 Gemini / OpenAI API Key、中转站 Base URL 与自定义模型">
-          检查配置中…
+        <!-- Secondary entry for Model / Resolution / Aspect Ratio -->
+        <div class="params-anchor">
+          <button
+            id="paramsToggleBtn"
+            class="topbar-btn"
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded="false"
+            aria-controls="paramsPopover"
+            title="生成参数：模型、分辨率与画面比例"
+          >
+            <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>
+            </svg>
+            <span class="topbar-btn-label" id="paramsSummaryText">参数</span>
+          </button>
+
+          <!-- Generation Parameters Popover -->
+          <div id="paramsBackdrop" class="popover-backdrop" hidden></div>
+          <section
+            id="paramsPopover"
+            class="params-popover"
+            role="dialog"
+            aria-modal="false"
+            aria-labelledby="paramsPopoverTitle"
+            hidden
+          >
+            <div class="popover-header">
+              <h2 id="paramsPopoverTitle" class="popover-title">生成参数</h2>
+              <button id="closeParamsBtn" class="icon-btn icon-btn-sm" type="button" aria-label="关闭生成参数">
+                <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+              </button>
+            </div>
+            <div class="popover-body">
+              <label class="field-group">
+                <span class="field-label">生图模型</span>
+                <select id="modelSelect" class="select-full"></select>
+              </label>
+
+              <div class="popover-row-2">
+                <label class="field-group">
+                  <span class="field-label">分辨率</span>
+                  <select id="sizeSelect" class="select-full"></select>
+                </label>
+                <label class="field-group">
+                  <span class="field-label">画面比例</span>
+                  <select id="ratioSelect" class="select-full"></select>
+                </label>
+              </div>
+            </div>
+            <div class="popover-footer">
+              <button id="viewSystemPromptBtn" class="btn btn-sm btn-ghost" type="button">
+                <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
+                <span>系统提示词</span>
+              </button>
+              <button id="paramsOpenSettingsBtn" class="btn btn-sm btn-outline" type="button">
+                <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+                <span>API 配置</span>
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <!-- API Status / Settings Trigger -->
+        <button
+          id="openSettingsBtn"
+          class="topbar-btn status-btn"
+          type="button"
+          title="配置 API Key、中转站地址与自定义模型"
+        >
+          <span id="apiStatusDot" class="status-dot" aria-hidden="true"></span>
+          <span id="apiStatusText" class="topbar-btn-label">API</span>
         </button>
 
-        <label class="control-group" title="生图模型">
-          <span class="control-label">模型</span>
-          <select id="modelSelect" class="select-minimal"></select>
-        </label>
-
-        <label class="control-group" title="输出分辨率">
-          <span class="control-label">分辨率</span>
-          <select id="sizeSelect" class="select-minimal"></select>
-        </label>
-
-        <label class="control-group" title="输出比例">
-          <span class="control-label">比例</span>
-          <select id="ratioSelect" class="select-minimal"></select>
-        </label>
-
-        <button id="openLookbookBtn" class="btn btn-outline" type="button">
-          穿搭收藏夹 <span id="lookbookCount" class="count-badge">0</span>
+        <!-- Lookbook / Favorites Trigger -->
+        <button id="openLookbookBtn" class="topbar-btn" type="button" title="打开穿搭收藏夹">
+          <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>
+          </svg>
+          <span class="topbar-btn-label lookbook-label">收藏</span>
+          <span id="lookbookCount" class="count-badge">0</span>
         </button>
       </div>
     </header>
 
     <!-- Main Workbench Body -->
     <div class="workbench">
-      <!-- Left Sidebar: Avatar + Wardrobe -->
-      <aside class="sidebar">
+      <!-- Left Sidebar: Person + Wardrobe (ordered below stage on mobile) -->
+      <aside class="sidebar" aria-label="人物与衣橱素材库">
         <!-- Section 1: Avatar Library -->
-        <section class="panel panel-avatar" data-drop-category="avatar">
+        <section class="panel panel-avatar" id="avatarPanel" data-drop-category="avatar">
           <div class="panel-header">
             <div class="panel-title-wrap">
-              <h2 class="panel-title">人物原始图</h2>
-              <span class="panel-hint">点击选主图 · 最多附加 2 张人脸参考</span>
+              <div class="panel-title-line">
+                <h2 class="panel-title">人物</h2>
+                <span id="avatarCount" class="panel-count">0</span>
+              </div>
+              <span class="panel-hint">点选主图 · 可附加 2 张参考</span>
             </div>
-            <button id="uploadAvatarBtn" class="btn btn-sm btn-solid" type="button">+ 上传</button>
+            <button id="uploadAvatarBtn" class="btn btn-sm btn-outline" type="button">
+              <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+              <span>上传</span>
+            </button>
             <input id="avatarFileInput" type="file" accept="image/*" multiple hidden />
           </div>
           <div id="avatarGrid" class="thumb-grid thumb-grid-avatar"></div>
@@ -63,133 +135,207 @@
         <section class="panel panel-wardrobe" id="wardrobePanel">
           <div class="panel-header">
             <div class="panel-title-wrap">
-              <h2 class="panel-title">服饰图库</h2>
-              <span id="wardrobeHint" class="panel-hint">点击选中上身 · 再次点击取消</span>
+              <div class="panel-title-line">
+                <h2 class="panel-title">衣橱</h2>
+                <button id="wardrobeSelectedBadge" type="button" class="panel-accent-note" title="查看已选搭配" hidden></button>
+              </div>
+              <span id="wardrobeHint" class="panel-hint">任选 1 件即可试穿</span>
             </div>
-            <button id="uploadGarmentBtn" class="btn btn-sm btn-solid" type="button">+ 上传上装</button>
+            <button id="uploadGarmentBtn" class="btn btn-sm btn-outline" type="button">
+              <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+              <span id="uploadGarmentLabel">上传上装</span>
+            </button>
             <input id="garmentFileInput" type="file" accept="image/*" multiple hidden />
           </div>
 
-          <nav class="category-tabs" id="categoryTabs" role="tablist">
-            <button class="tab-btn active" data-category="top" role="tab" type="button">
-              上装 <span class="tab-count" data-count-for="top">0</span><span class="tab-dot" data-dot-for="top"></span>
+          <nav class="category-tabs" id="categoryTabs" role="tablist" aria-label="服饰分类">
+            <button class="tab-btn active" data-category="top" role="tab" aria-selected="true" type="button">
+              <span class="tab-text">上装</span>
+              <span class="tab-count" data-count-for="top">0</span>
+              <span class="tab-dot" data-dot-for="top" aria-hidden="true"></span>
             </button>
-            <button class="tab-btn" data-category="bottom" role="tab" type="button">
-              下装 <span class="tab-count" data-count-for="bottom">0</span><span class="tab-dot" data-dot-for="bottom"></span>
+            <button class="tab-btn" data-category="bottom" role="tab" aria-selected="false" type="button">
+              <span class="tab-text">下装</span>
+              <span class="tab-count" data-count-for="bottom">0</span>
+              <span class="tab-dot" data-dot-for="bottom" aria-hidden="true"></span>
             </button>
-            <button class="tab-btn" data-category="shoes" role="tab" type="button">
-              鞋子 <span class="tab-count" data-count-for="shoes">0</span><span class="tab-dot" data-dot-for="shoes"></span>
+            <button class="tab-btn" data-category="shoes" role="tab" aria-selected="false" type="button">
+              <span class="tab-text">鞋子</span>
+              <span class="tab-count" data-count-for="shoes">0</span>
+              <span class="tab-dot" data-dot-for="shoes" aria-hidden="true"></span>
             </button>
-            <button class="tab-btn" data-category="inner" role="tab" type="button">
-              内搭 <span class="tab-count" data-count-for="inner">0</span><span class="tab-dot" data-dot-for="inner"></span>
+            <button class="tab-btn" data-category="inner" role="tab" aria-selected="false" type="button">
+              <span class="tab-text">内搭</span>
+              <span class="tab-count" data-count-for="inner">0</span>
+              <span class="tab-dot" data-dot-for="inner" aria-hidden="true"></span>
             </button>
-            <button class="tab-btn" data-category="accessory" role="tab" type="button">
-              配饰 <span class="tab-count" data-count-for="accessory">0</span><span class="tab-dot" data-dot-for="accessory"></span>
+            <button class="tab-btn" data-category="accessory" role="tab" aria-selected="false" type="button">
+              <span class="tab-text">配饰</span>
+              <span class="tab-count" data-count-for="accessory">0</span>
+              <span class="tab-dot" data-dot-for="accessory" aria-hidden="true"></span>
             </button>
           </nav>
 
-          <div id="wardrobeGrid" class="thumb-grid thumb-grid-wardrobe"></div>
+          <div id="wardrobeGrid" class="thumb-grid thumb-grid-wardrobe" role="tabpanel"></div>
         </section>
       </aside>
 
-      <!-- Right Main Stage -->
+      <!-- Right Main Stage: Fashion Fitting Mirror -->
       <main class="stage-column">
-        <!-- Active Outfit Slots Bar -->
+        <!-- Active Outfit Strip -->
         <div class="slots-bar">
-          <div class="slots-list" id="activeSlotsList"></div>
-          <div class="slots-actions">
-            <button id="saveRecipeBtn" class="btn btn-sm btn-outline" type="button" title="将当前固定搭配直接存入收藏夹">
-              保存搭配
+          <div class="slots-list" id="activeSlotsList" aria-label="当前已选搭配"></div>
+          <div class="slots-actions" id="slotsActions">
+            <button id="saveRecipeBtn" class="btn btn-sm btn-ghost" type="button" hidden title="将当前服饰组合存为配方">
+              <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
+              <span>存配方</span>
             </button>
-            <button id="clearSlotsBtn" class="btn btn-sm btn-ghost" type="button">清空服饰</button>
+            <button id="clearSlotsBtn" class="btn btn-sm btn-ghost" type="button" hidden title="清空当前已选服饰">
+              清空
+            </button>
           </div>
         </div>
 
-        <!-- Primary Display Canvas -->
+        <!-- Primary Fitting Mirror Stage -->
         <div class="canvas-stage" id="canvasStage">
-          <!-- Floating Canvas Toolbar -->
+          <!-- Stage Result Toolbar (dedicated flow bar, never overlaps image) -->
           <div class="canvas-toolbar" id="canvasToolbar" hidden>
-            <div class="segmented" id="viewModeGroup">
+            <div class="segmented" id="viewModeGroup" role="group" aria-label="视图切换">
               <button class="seg-btn active" data-mode="generated" type="button">效果图</button>
               <button class="seg-btn" data-mode="original" type="button">原图</button>
-              <button class="seg-btn" data-mode="compare" type="button">滑杆对比</button>
+              <button class="seg-btn" data-mode="compare" type="button">
+                <svg class="icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></svg>
+                <span>对比</span>
+              </button>
             </div>
             <div class="canvas-toolbar-right">
-              <button id="favoriteResultBtn" class="btn btn-sm btn-outline" type="button">收藏穿搭</button>
-              <a id="downloadResultBtn" class="btn btn-sm btn-outline" download="outfit-tryon.png">下载原图</a>
+              <button id="favoriteResultBtn" class="btn btn-sm btn-outline" type="button" title="收藏当前穿搭与效果图">
+                <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
+                <span>收藏</span>
+              </button>
+              <a id="downloadResultBtn" class="btn btn-sm btn-outline" download="outfit-tryon.png" title="下载原尺寸效果图">
+                <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                <span>下载</span>
+              </a>
+              <button id="zoomResultBtn" class="icon-btn" type="button" title="大图预览" aria-label="大图预览">
+                <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" x2="14" y1="3" y2="10"/><line x1="3" x2="10" y1="21" y2="14"/></svg>
+              </button>
             </div>
           </div>
 
-          <!-- Empty State -->
-          <div class="canvas-empty" id="canvasEmpty">
-            <div class="empty-box">
-              <div class="empty-title">准备开始虚拟试穿</div>
-              <ol class="empty-steps">
-                <li>在左侧「人物原始图」上传并点选 1 张全身照作为主底图</li>
-                <li>在「服饰图库」分别上传并选择上装、下装、鞋子（内搭/配饰可选）</li>
-                <li>点击下方「生成穿搭」，即可查看试穿效果与原图对比</li>
-              </ol>
+          <!-- Inline Recoverable Error Banner -->
+          <div class="stage-error-banner" id="stageErrorBanner" role="alert" hidden>
+            <div class="stage-error-main">
+              <svg class="icon stage-error-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>
+              <span id="stageErrorMessage" class="stage-error-text"></span>
+            </div>
+            <div class="stage-error-actions">
+              <button id="errorOpenSettingsBtn" class="btn btn-sm btn-outline" type="button" hidden>去配置 API</button>
+              <button id="retryActionBtn" class="btn btn-sm btn-solid" type="button">
+                <svg class="icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                <span>重试</span>
+              </button>
+              <button id="dismissErrorBtn" class="icon-btn icon-btn-sm" type="button" aria-label="关闭错误提示">
+                <svg class="icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+              </button>
             </div>
           </div>
 
-          <!-- Single Image View (Avatar Preview / Original / Generated) -->
-          <div class="canvas-image-wrap" id="singleViewWrap" hidden>
-            <img id="singleViewImg" class="stage-img" alt="穿搭展示图" />
-            <div id="singleViewBadge" class="stage-badge" hidden></div>
-          </div>
-
-          <!-- Split Slider Compare View -->
-          <div class="compare-wrap" id="compareViewWrap" hidden>
-            <div class="compare-frame" id="compareFrame">
-              <img id="compareGeneratedImg" class="compare-layer" alt="生成效果图" />
-              <img id="compareOriginalImg" class="compare-layer compare-layer-top" alt="人物原图" />
-              <div class="compare-divider" id="compareDivider">
-                <div class="compare-handle">‹ ›</div>
+          <!-- Mirror Viewport -->
+          <div class="canvas-viewport">
+            <!-- Empty State with Direct Person Upload CTA -->
+            <div class="canvas-empty" id="canvasEmpty">
+              <div class="empty-mirror">
+                <div class="outfit-example">
+                  <img src="/static/examples/portrait.webp" alt="人物照示例：全身街拍" width="420" height="630" draggable="false" />
+                  <img src="/static/examples/jacket.webp" alt="单品照示例：黑色夹克" width="270" height="360" draggable="false" />
+                </div>
+                <h1 class="empty-title">今天想试哪一件？</h1>
+                <button id="emptyUploadAvatarBtn" class="btn btn-solid btn-lg" type="button">
+                  <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+                  <span>上传人物照片</span>
+                </button>
               </div>
-              <span class="compare-label compare-label-left">原图</span>
-              <span class="compare-label compare-label-right">效果图</span>
-              <input id="compareRange" class="compare-range" type="range" min="0" max="100" value="50" aria-label="对比滑杆" />
             </div>
-          </div>
 
-          <!-- Loading Overlay -->
-          <div class="loading-overlay" id="loadingOverlay" hidden>
-            <div class="loading-card">
-              <div class="loading-bar"><span></span></div>
-              <div class="loading-title" id="loadingTitle">正在调用 Nano Banana 生成试穿图…</div>
-              <div class="loading-meta" id="loadingTimer">已耗时 0s · 请勿重复点击</div>
+            <!-- Single Image View (Person Preview / Original / Generated) -->
+            <div class="canvas-image-wrap" id="singleViewWrap" hidden>
+              <div class="stage-frame">
+                <img id="singleViewImg" class="stage-img" alt="试衣镜画面" />
+              </div>
+              <div id="singleViewBadge" class="stage-badge" hidden></div>
+            </div>
+
+            <!-- Split Slider Compare View -->
+            <div class="compare-wrap" id="compareViewWrap" hidden>
+              <div class="compare-frame" id="compareFrame">
+                <img id="compareGeneratedImg" class="compare-layer" alt="生成效果图" />
+                <img id="compareOriginalImg" class="compare-layer compare-layer-top" alt="人物原图" />
+                <div class="compare-divider" id="compareDivider" aria-hidden="true">
+                  <div class="compare-handle">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>
+                    </svg>
+                  </div>
+                </div>
+                <span class="compare-label compare-label-left">原图</span>
+                <span class="compare-label compare-label-right">效果图</span>
+                <input
+                  id="compareRange"
+                  class="compare-range"
+                  type="range"
+                  min="0"
+                  max="100"
+                  value="50"
+                  aria-label="拖动对比原图与试穿效果图"
+                />
+              </div>
+            </div>
+
+            <!-- Loading Overlay -->
+            <div class="loading-overlay" id="loadingOverlay" role="status" aria-live="polite" hidden>
+              <div class="loading-card">
+                <div class="loading-bar"><span></span></div>
+                <div class="loading-title" id="loadingTitle">正在生成试穿效果…</div>
+                <div class="loading-meta" id="loadingTimer">已耗时 0s · 请勿重复提交</div>
+              </div>
             </div>
           </div>
         </div>
 
-        <!-- Bottom History & Prompt Control Dock -->
+        <!-- Bottom History & Action Dock -->
         <div class="control-dock">
           <!-- Session History Strip -->
           <div class="history-strip" id="historyStrip" hidden>
-            <div class="history-label">历史生成</div>
-            <div class="history-list" id="historyList"></div>
+            <span class="history-label">历史 <span id="historyCount" class="history-count">0</span></span>
+            <div class="history-list" id="historyList" aria-label="历史生成记录"></div>
           </div>
 
-          <!-- Prompt & Generate Controls -->
+          <!-- Prompt & Generate / Refine Controls -->
           <div class="prompt-row">
             <div class="prompt-input-wrap">
               <textarea
                 id="userPromptInput"
                 class="prompt-textarea"
                 rows="2"
-                placeholder="微调提示词（可选）：例如「外套敞开、内搭塞进裤腰、裤脚自然落在鞋面上」 — Ctrl+Enter 快速生成"
+                aria-label="穿搭细节或微调指令"
+                placeholder="穿搭细节（选填），如外套敞开、衬衫塞进裤腰"
               ></textarea>
-              <div class="prompt-foot">
-                <span class="prompt-boundary-note">默认系统边界：仅替换所选服饰，严格保留人物五官、真实体型、站姿与原始背景</span>
-                <button id="viewSystemPromptBtn" class="link-btn" type="button">查看默认系统提示词</button>
-              </div>
             </div>
             <div class="prompt-actions">
-              <button id="refineBtn" class="btn btn-outline btn-tall" type="button" disabled title="基于当前展示的效果图继续对话微调">
-                基于当前图微调
+              <button
+                id="refineBtn"
+                class="btn btn-outline btn-tall"
+                type="button"
+                hidden
+                title="基于当前效果图按上方指令继续微调"
+              >
+                <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72"/><path d="m14 7 3 3"/><path d="M5 6v4"/><path d="M19 14v4"/><path d="M10 2v2"/><path d="M7 8H3"/><path d="M21 16h-4"/><path d="M11 3H9"/></svg>
+                <span>微调</span>
               </button>
               <button id="generateBtn" class="btn btn-solid btn-tall" type="button">
-                生成穿搭
+                <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/></svg>
+                <span id="generateBtnLabel">生成试穿</span>
               </button>
             </div>
           </div>
@@ -200,23 +346,34 @@
 
   <!-- Lookbook Slide-over Drawer -->
   <div class="drawer-backdrop" id="lookbookBackdrop" hidden></div>
-  <aside class="drawer" id="lookbookDrawer" aria-hidden="true">
+  <aside
+    class="drawer"
+    id="lookbookDrawer"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="lookbookDrawerTitle"
+    aria-hidden="true"
+  >
     <div class="drawer-header">
-      <div>
-        <h2 class="drawer-title">穿搭收藏夹</h2>
-        <p class="drawer-sub">收藏的成品图与固定搭配配方，支持一键加载回操作台</p>
+      <div class="drawer-header-text">
+        <h2 id="lookbookDrawerTitle" class="drawer-title">穿搭收藏夹</h2>
+        <p class="drawer-sub">成品图与搭配配方，一键还原到试衣镜</p>
       </div>
-      <button id="closeLookbookBtn" class="icon-btn" type="button" aria-label="关闭">✕</button>
+      <button id="closeLookbookBtn" class="icon-btn" type="button" aria-label="关闭收藏夹">
+        <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
     </div>
     <div class="drawer-body" id="lookbookList"></div>
   </aside>
 
   <!-- Image Lightbox Modal -->
-  <div class="modal-backdrop" id="lightboxModal" hidden>
+  <div class="modal-backdrop" id="lightboxModal" role="dialog" aria-modal="true" aria-labelledby="lightboxTitle" hidden>
     <div class="modal modal-lightbox">
       <div class="modal-header">
         <span id="lightboxTitle" class="modal-title">图片预览</span>
-        <button id="closeLightboxBtn" class="icon-btn" type="button">✕</button>
+        <button id="closeLightboxBtn" class="icon-btn" type="button" aria-label="关闭预览">
+          <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
       <div class="modal-body lightbox-body">
         <img id="lightboxImg" alt="大图预览" />
@@ -225,15 +382,17 @@
   </div>
 
   <!-- Default System Prompt Modal -->
-  <div class="modal-backdrop" id="systemPromptModal" hidden>
+  <div class="modal-backdrop" id="systemPromptModal" role="dialog" aria-modal="true" aria-labelledby="systemPromptModalTitle" hidden>
     <div class="modal modal-text">
       <div class="modal-header">
-        <span class="modal-title">默认系统提示词与生成边界</span>
-        <button id="closeSystemPromptBtn" class="icon-btn" type="button">✕</button>
+        <span id="systemPromptModalTitle" class="modal-title">默认系统提示词</span>
+        <button id="closeSystemPromptBtn" class="icon-btn" type="button" aria-label="关闭系统提示词">
+          <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
       <div class="modal-body">
         <p class="modal-desc">
-          每次点击「生成穿搭」时，后端会自动将下方边界规则与你选中的各部位图片编号映射拼接后发给生图模型；你在输入框写的微调提示词会作为补充穿搭指令附加在末尾。
+          生成时后端会自动拼接下方规则与已选素材映射；输入框中的微调指令会附加在末尾。
         </p>
         <pre id="systemPromptContent" class="prompt-pre"></pre>
       </div>
@@ -241,36 +400,38 @@
   </div>
 
   <!-- API & Relay Settings Modal -->
-  <div class="modal-backdrop" id="settingsModal" hidden>
+  <div class="modal-backdrop" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle" hidden>
     <div class="modal modal-settings">
       <div class="modal-header">
-        <span class="modal-title">API 与中转站配置</span>
-        <button id="closeSettingsBtn" class="icon-btn" type="button">✕</button>
+        <span id="settingsModalTitle" class="modal-title">API 与中转站配置</span>
+        <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="关闭配置">
+          <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
       <div class="modal-body settings-body">
         <p class="modal-desc">
-          所有密钥仅保存在本地 Python 后端 <code>data/settings.json</code>（或 <code>.env</code>），不会暴露到前端。留空密钥输入框将保留当前已保存的 Key。
+          密钥仅保存在本地后端 <code>data/settings.json</code>（或 <code>.env</code>）。留空密钥输入框将保持当前已存配置。
         </p>
 
         <div class="settings-section">
           <div class="settings-section-head">
-            <span class="settings-section-title">Google Gemini（Nano Banana 系列）</span>
+            <span class="settings-section-title">Google Gemini（Nano Banana）</span>
             <span id="geminiKeyHint" class="settings-key-hint">未配置</span>
           </div>
           <div class="settings-grid">
             <label class="field-group">
               <span class="field-label">Gemini API Key</span>
-              <input id="geminiKeyInput" class="text-input" type="password" autocomplete="off" placeholder="输入新的 GEMINI_API_KEY（留空则不修改）" />
+              <input id="geminiKeyInput" class="text-input" type="password" autocomplete="off" placeholder="输入新的 GEMINI_API_KEY（留空不修改）" />
             </label>
             <label class="field-group">
               <span class="field-label">Gemini Base URL（可选，中转站地址）</span>
-              <input id="geminiBaseUrlInput" class="text-input" type="text" placeholder="留空走 Google 官方；中转站如 https://your-relay.com" />
+              <input id="geminiBaseUrlInput" class="text-input" type="text" placeholder="留空走官方；如 https://your-relay.com" />
             </label>
             <label class="field-group">
               <span class="field-label">Gemini 协议模式</span>
               <select id="geminiProtocolSelect" class="select-full">
-                <option value="interactions">官方 Interactions API（默认，支持多轮 interaction_id）</option>
-                <option value="generate_content">中转站兼容 REST（:generateContent，推荐中转站使用）</option>
+                <option value="interactions">官方 Interactions API（默认，支持多轮交互）</option>
+                <option value="generate_content">中转站兼容 REST（:generateContent）</option>
               </select>
             </label>
           </div>
@@ -278,17 +439,17 @@
 
         <div class="settings-section">
           <div class="settings-section-head">
-            <span class="settings-section-title">OpenAI / 通用中转站（GPT Image & Chat 生图）</span>
+            <span class="settings-section-title">OpenAI / 通用中转站</span>
             <span id="openaiKeyHint" class="settings-key-hint">未配置</span>
           </div>
           <div class="settings-grid">
             <label class="field-group">
               <span class="field-label">OpenAI / 中转站 API Key</span>
-              <input id="openaiKeyInput" class="text-input" type="password" autocomplete="off" placeholder="输入新的 OPENAI_API_KEY（留空则不修改）" />
+              <input id="openaiKeyInput" class="text-input" type="password" autocomplete="off" placeholder="输入新的 OPENAI_API_KEY（留空不修改）" />
             </label>
             <label class="field-group">
               <span class="field-label">OpenAI Base URL</span>
-              <input id="openaiBaseUrlInput" class="text-input" type="text" placeholder="https://api.openai.com/v1 或中转站 https://your-relay.com/v1" />
+              <input id="openaiBaseUrlInput" class="text-input" type="text" placeholder="https://api.openai.com/v1" />
             </label>
           </div>
         </div>
@@ -296,52 +457,55 @@
         <div class="settings-section">
           <div class="settings-section-head">
             <span class="settings-section-title">自定义中转模型（可选）</span>
-            <span class="settings-key-hint">适配中转站自定义模型名</span>
+            <span class="settings-key-hint">按中转站模型名添加</span>
           </div>
           <div id="customModelsList" class="custom-models-list"></div>
           <div class="custom-model-add">
             <input id="customModelIdInput" class="text-input" type="text" placeholder="模型 ID，如 gemini-3-pro-image-preview" />
-            <select id="customModelProviderSelect" class="select-minimal select-provider">
+            <select id="customModelProviderSelect" class="select-full select-provider" aria-label="模型协议">
               <option value="openai_chat">OpenAI Chat</option>
               <option value="openai_images">OpenAI Images</option>
               <option value="gemini">Gemini 协议</option>
             </select>
-            <button id="addCustomModelBtn" class="btn btn-outline" type="button">+ 添加</button>
+            <button id="addCustomModelBtn" class="btn btn-outline" type="button">添加</button>
           </div>
         </div>
-
-        <div class="modal-actions">
-          <button id="cancelSettingsBtn" class="btn btn-outline" type="button">取消</button>
-          <button id="saveSettingsBtn" class="btn btn-solid" type="button">保存配置</button>
-        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="cancelSettingsBtn" class="btn btn-outline" type="button">取消</button>
+        <button id="saveSettingsBtn" class="btn btn-solid" type="button">保存配置</button>
       </div>
     </div>
   </div>
 
-  <!-- Save Favorite Title Modal -->
-  <div class="modal-backdrop" id="saveFavoriteModal" hidden>
+  <!-- Save Favorite Modal -->
+  <div class="modal-backdrop" id="saveFavoriteModal" role="dialog" aria-modal="true" aria-labelledby="saveFavoriteModalTitle" hidden>
     <div class="modal modal-small">
       <div class="modal-header">
         <span id="saveFavoriteModalTitle" class="modal-title">存入穿搭收藏夹</span>
-        <button id="closeSaveFavoriteBtn" class="icon-btn" type="button">✕</button>
+        <button id="closeSaveFavoriteBtn" class="icon-btn" type="button" aria-label="关闭收藏弹窗">
+          <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
       <div class="modal-body">
-        <label class="field-label" for="favoriteTitleInput">搭配名称</label>
-        <input id="favoriteTitleInput" class="text-input" type="text" maxlength="50" placeholder="例如：春季通勤风 / 周末休闲全黑" />
+        <label class="field-group">
+          <span class="field-label">搭配名称</span>
+          <input id="favoriteTitleInput" class="text-input" type="text" maxlength="50" placeholder="例如：通勤风 / 黑色大衣搭配" />
+        </label>
         <label class="checkbox-row" id="includeResultWrap" hidden>
           <input id="includeResultCheckbox" type="checkbox" checked />
-          <span>同时保存当前展示的效果图到 <code id="favoritesDirLabel">data/favorites</code></span>
+          <span>同时保存效果图至 <code id="favoritesDirLabel">data/favorites</code></span>
         </label>
-        <div class="modal-actions">
-          <button id="cancelSaveFavoriteBtn" class="btn btn-outline" type="button">取消</button>
-          <button id="confirmSaveFavoriteBtn" class="btn btn-solid" type="button">确认收藏</button>
-        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="cancelSaveFavoriteBtn" class="btn btn-outline" type="button">取消</button>
+        <button id="confirmSaveFavoriteBtn" class="btn btn-solid" type="button">确认收藏</button>
       </div>
     </div>
   </div>
 
   <!-- Toast Container -->
-  <div id="toast" class="toast" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script type="module" src="/static/app.js"></script>
 </body>

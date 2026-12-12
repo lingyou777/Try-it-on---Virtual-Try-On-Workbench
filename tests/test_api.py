@@ -1,16 +1,23 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
 from pathlib import Path
 from typing import Any
 
+import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from backend.config import SettingsStore
-from backend.image_utils import infer_closest_aspect_ratio, prepare_image_for_api
-from backend.main import create_app
+from backend.config import MAX_UPLOAD_BYTES, SettingsStore
+from backend.image_utils import (
+    infer_closest_aspect_ratio,
+    prepare_image_for_api,
+    read_image_dimensions,
+)
+from backend.main import _read_upload_bytes_limited, create_app
 from backend.tryon_service import (
     DEFAULT_SYSTEM_PROMPT,
     TryOnResult,
@@ -29,8 +36,9 @@ def _make_png_bytes(width: int = 300, height: int = 400, color=(40, 40, 40)) -> 
 
 
 class FakeTryOnService:
-    def __init__(self) -> None:
+    def __init__(self, output_size: tuple[int, int] = (450, 600)) -> None:
         self.calls: list[dict[str, Any]] = []
+        self.output_size = output_size
 
     def generate_tryon(
         self,
@@ -64,7 +72,7 @@ class FakeTryOnService:
             }
         )
         return TryOnResult(
-            image_bytes=_make_png_bytes(450, 600, (120, 120, 120)),
+            image_bytes=_make_png_bytes(*self.output_size, (120, 120, 120)),
             mime_type="image/png",
             interaction_id="fake-interaction-001" if provider == "gemini" else None,
             full_prompt=full_prompt,
@@ -89,10 +97,12 @@ class FakeTryOnService:
                 "refine_prompt": refine_prompt,
                 "model": model,
                 "provider": provider,
+                "aspect_ratio": aspect_ratio,
+                "source_image_path": str(source_image_path),
             }
         )
         return TryOnResult(
-            image_bytes=_make_png_bytes(450, 600, (180, 180, 180)),
+            image_bytes=_make_png_bytes(*self.output_size, (180, 180, 180)),
             mime_type="image/png",
             interaction_id="fake-interaction-002" if provider == "gemini" else None,
             full_prompt=f"REFINE: {refine_prompt}",
@@ -395,6 +405,351 @@ def test_full_workbench_lifecycle(tmp_path: Path) -> None:
 
     assert client.delete(f"/api/favorites/{fav['id']}").status_code == 200
     assert not saved_fav_file.exists()
+
+
+def _make_jpeg_bytes(
+    width: int = 300,
+    height: int = 400,
+    color=(60, 60, 60),
+    exif_orientation: int | None = None,
+) -> bytes:
+    buf = io.BytesIO()
+    img = Image.new("RGB", (width, height), color)
+    save_kwargs: dict[str, Any] = {"format": "JPEG", "quality": 92}
+    if exif_orientation is not None:
+        exif = img.getexif()
+        exif[274] = exif_orientation
+        save_kwargs["exif"] = exif
+    img.save(buf, **save_kwargs)
+    return buf.getvalue()
+
+
+def _make_webp_bytes(width: int = 300, height: int = 400, color=(80, 80, 80)) -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (width, height), color).save(buf, format="WEBP")
+    return buf.getvalue()
+
+
+def test_refine_from_favorite_infers_actual_image_ratio_and_rejects_corrupt(
+    tmp_path: Path,
+) -> None:
+    # Avatar is portrait 3:4 (900x1200), while the generated & favorited image is landscape 16:9 (1600x900)
+    fake_service = FakeTryOnService(output_size=(1600, 900))
+    app = create_app(data_dir=tmp_path, tryon_service=fake_service)
+    client = TestClient(app)
+
+    avatar = client.post(
+        "/api/assets",
+        data={"category": "avatar", "name": "portrait_avatar"},
+        files={"file": ("avatar.png", _make_png_bytes(900, 1200), "image/png")},
+    ).json()["item"]
+    top = client.post(
+        "/api/assets",
+        data={"category": "top", "name": "jacket"},
+        files={"file": ("top.png", _make_png_bytes(600, 800), "image/png")},
+    ).json()["item"]
+
+    gen_resp = client.post(
+        "/api/generate",
+        json={
+            "avatar_id": avatar["id"],
+            "slots": {"top": top["id"]},
+            "model": "gemini-nano-banana-3",
+            "image_size": "1K",
+            "aspect_ratio": "16:9",
+        },
+    )
+    assert gen_resp.status_code == 200, gen_resp.text
+    gen = gen_resp.json()["generation"]
+
+    fav_resp = client.post(
+        "/api/favorites",
+        json={
+            "title": "宽屏成品图",
+            "avatar_id": avatar["id"],
+            "slots": {"top": top["id"]},
+            "generation_id": gen["id"],
+        },
+    )
+    assert fav_resp.status_code == 200, fav_resp.text
+    fav = fav_resp.json()["favorite"]
+    fav_file = tmp_path / "favorites" / fav["preview_filename"]
+    assert read_image_dimensions(fav_file) == (1600, 900)
+
+    # 1. With avatar & history still present, auto ratio must use favorite image (16:9), NOT avatar (3:4)
+    r1 = client.post(
+        "/api/refine",
+        json={
+            "favorite_id": fav["id"],
+            "refine_prompt": "袖口收紧一点",
+            "model": "gemini-nano-banana-3",
+            "image_size": "1K",
+            "aspect_ratio": "auto",
+        },
+    )
+    assert r1.status_code == 200, r1.text
+    assert r1.json()["generation"]["aspect_ratio"] == "16:9"
+    assert fake_service.calls[-1]["aspect_ratio"] == "16:9"
+
+    # 2. Delete history generation AND original avatar & garment: auto ratio must STILL infer 16:9, NOT fallback 3:4
+    assert client.delete(f"/api/generations/{gen['id']}").status_code == 200
+    assert client.delete(f"/api/assets/{avatar['id']}").status_code == 200
+    assert client.delete(f"/api/assets/{top['id']}").status_code == 200
+
+    r2 = client.post(
+        "/api/refine",
+        json={
+            "favorite_id": fav["id"],
+            "refine_prompt": "背景更柔和",
+            "model": "gemini-nano-banana-3",
+            "image_size": "1K",
+            "aspect_ratio": "auto",
+        },
+    )
+    assert r2.status_code == 200, r2.text
+    assert r2.json()["generation"]["aspect_ratio"] == "16:9"
+    assert fake_service.calls[-1]["aspect_ratio"] == "16:9"
+
+    # 3. EXIF-rotated favorite image (raw 900x1600 with orientation=6 -> effective 1600x900 -> 16:9)
+    fav_file.write_bytes(_make_jpeg_bytes(900, 1600, exif_orientation=6))
+    r3 = client.post(
+        "/api/refine",
+        json={
+            "favorite_id": fav["id"],
+            "refine_prompt": "衣领整理一下",
+            "model": "gemini-nano-banana-3",
+            "image_size": "1K",
+            "aspect_ratio": "auto",
+        },
+    )
+    assert r3.status_code == 200, r3.text
+    assert r3.json()["generation"]["aspect_ratio"] == "16:9"
+    assert fake_service.calls[-1]["aspect_ratio"] == "16:9"
+
+    # 4. Corrupted / truncated favorite image must return 400 and NEVER invoke the model
+    calls_before = len(fake_service.calls)
+    valid_png = _make_png_bytes(800, 800)
+    for bad_bytes, ratio in (
+        (valid_png[: len(valid_png) // 2], "auto"),
+        (b"corrupted-not-an-image", "auto"),
+        (b"corrupted-not-an-image", "1:1"),
+    ):
+        fav_file.write_bytes(bad_bytes)
+        bad_resp = client.post(
+            "/api/refine",
+            json={
+                "favorite_id": fav["id"],
+                "refine_prompt": "换个颜色",
+                "model": "gemini-nano-banana-3",
+                "image_size": "1K",
+                "aspect_ratio": ratio,
+            },
+        )
+        assert bad_resp.status_code == 400, bad_resp.text
+        detail = bad_resp.json()["detail"]
+        assert "损坏" in detail or "无法读取" in detail
+        assert len(fake_service.calls) == calls_before
+
+
+def test_create_favorite_errors_when_specified_source_image_missing(tmp_path: Path) -> None:
+    fake_service = FakeTryOnService()
+    app = create_app(data_dir=tmp_path, tryon_service=fake_service)
+    client = TestClient(app)
+
+    avatar = client.post(
+        "/api/assets",
+        data={"category": "avatar", "name": "me"},
+        files={"file": ("me.png", _make_png_bytes(600, 800), "image/png")},
+    ).json()["item"]
+    top = client.post(
+        "/api/assets",
+        data={"category": "top", "name": "shirt"},
+        files={"file": ("shirt.png", _make_png_bytes(600, 800), "image/png")},
+    ).json()["item"]
+
+    # 1. Recipe-only favorite (no generation_id, no source_favorite_id) remains supported
+    recipe_resp = client.post(
+        "/api/favorites",
+        json={
+            "title": "纯配方搭配",
+            "avatar_id": avatar["id"],
+            "slots": {"top": top["id"]},
+        },
+    )
+    assert recipe_resp.status_code == 200, recipe_resp.text
+    recipe_fav = recipe_resp.json()["favorite"]
+    assert recipe_fav["preview_filename"] is None
+    assert recipe_fav["preview_url"] is None
+
+    # Create a generation and a favorite with preview image
+    gen = client.post(
+        "/api/generate",
+        json={
+            "avatar_id": avatar["id"],
+            "slots": {"top": top["id"]},
+            "model": "gemini-nano-banana-3",
+            "image_size": "1K",
+            "aspect_ratio": "auto",
+        },
+    ).json()["generation"]
+
+    img_fav = client.post(
+        "/api/favorites",
+        json={
+            "title": "带图收藏",
+            "avatar_id": avatar["id"],
+            "slots": {"top": top["id"]},
+            "generation_id": gen["id"],
+        },
+    ).json()["favorite"]
+    assert img_fav["preview_url"].startswith("/files/favorites/")
+
+    # Valid clone from source_favorite_id succeeds
+    cloned_resp = client.post(
+        "/api/favorites",
+        json={
+            "title": "复制带图收藏",
+            "avatar_id": avatar["id"],
+            "slots": {"top": top["id"]},
+            "source_favorite_id": img_fav["id"],
+        },
+    )
+    assert cloned_resp.status_code == 200, cloned_resp.text
+    assert cloned_resp.json()["favorite"]["preview_url"].startswith("/files/favorites/")
+
+    count_before = len(client.get("/api/favorites").json()["items"])
+
+    # 2. Non-existent generation_id must error even when slots are populated
+    r_missing_gen = client.post(
+        "/api/favorites",
+        json={
+            "title": "不存在的生成",
+            "avatar_id": avatar["id"],
+            "slots": {"top": top["id"]},
+            "generation_id": "missing-gen-id",
+        },
+    )
+    assert r_missing_gen.status_code == 404, r_missing_gen.text
+
+    # 3. Existing generation_id whose image file is missing on disk must error (no silent downgrade)
+    (tmp_path / "generated" / gen["filename"]).unlink()
+    r_missing_gen_file = client.post(
+        "/api/favorites",
+        json={
+            "title": "文件丢失的生成",
+            "avatar_id": avatar["id"],
+            "slots": {"top": top["id"]},
+            "generation_id": gen["id"],
+        },
+    )
+    assert r_missing_gen_file.status_code == 404, r_missing_gen_file.text
+
+    # 4. Non-existent source_favorite_id must error even when slots are populated
+    r_missing_src_fav = client.post(
+        "/api/favorites",
+        json={
+            "title": "不存在的源收藏",
+            "avatar_id": avatar["id"],
+            "slots": {"top": top["id"]},
+            "source_favorite_id": "missing-fav-id",
+        },
+    )
+    assert r_missing_src_fav.status_code == 404, r_missing_src_fav.text
+
+    # 5. source_favorite_id pointing to a recipe-only favorite (no preview image) must error
+    r_no_img_src_fav = client.post(
+        "/api/favorites",
+        json={
+            "title": "无图源收藏",
+            "avatar_id": avatar["id"],
+            "slots": {"top": top["id"]},
+            "source_favorite_id": recipe_fav["id"],
+        },
+    )
+    assert r_no_img_src_fav.status_code == 404, r_no_img_src_fav.text
+
+    # 6. source_favorite_id whose preview image file was deleted on disk must error
+    (tmp_path / "favorites" / img_fav["preview_filename"]).unlink()
+    r_missing_src_fav_file = client.post(
+        "/api/favorites",
+        json={
+            "title": "文件丢失的源收藏",
+            "avatar_id": avatar["id"],
+            "slots": {"top": top["id"]},
+            "source_favorite_id": img_fav["id"],
+        },
+    )
+    assert r_missing_src_fav_file.status_code == 404, r_missing_src_fav_file.text
+
+    # None of the failed requests should have created a downgraded recipe-only favorite
+    assert len(client.get("/api/favorites").json()["items"]) == count_before
+
+
+def test_upload_corrupt_truncated_and_oversized_images(tmp_path: Path) -> None:
+    app = create_app(data_dir=tmp_path, tryon_service=FakeTryOnService())
+    client = TestClient(app)
+
+    valid_png = _make_png_bytes(200, 200)
+    corrupted_png = bytearray(valid_png)
+    corrupted_png[len(corrupted_png) // 2] ^= 0xFF
+    valid_jpg = _make_jpeg_bytes(200, 200)
+    valid_webp = _make_webp_bytes(200, 200)
+
+    bad_uploads = [
+        ("empty.png", b"", "image/png"),
+        ("garbage.png", b"not-a-valid-image-payload", "image/png"),
+        ("trunc.png", valid_png[: len(valid_png) // 2], "image/png"),
+        ("corrupt.png", bytes(corrupted_png), "image/png"),
+        ("trunc.jpg", valid_jpg[: len(valid_jpg) // 2], "image/jpeg"),
+        ("trunc.webp", valid_webp[: len(valid_webp) // 2], "image/webp"),
+    ]
+    for filename, payload, content_type in bad_uploads:
+        resp = client.post(
+            "/api/assets",
+            data={"category": "top", "name": filename},
+            files={"file": (filename, payload, content_type)},
+        )
+        assert resp.status_code == 400, f"{filename}: expected 400, got {resp.status_code} ({resp.text})"
+        assert resp.json().get("detail")
+
+    # 20MB rule preserved: > 20MB returns 413
+    assert MAX_UPLOAD_BYTES == 20 * 1024 * 1024
+    oversized_resp = client.post(
+        "/api/assets",
+        data={"category": "top", "name": "too_big"},
+        files={"file": ("too_big.png", b"x" * (MAX_UPLOAD_BYTES + 1), "image/png")},
+    )
+    assert oversized_resp.status_code == 413, oversized_resp.text
+    assert "20MB" in oversized_resp.json()["detail"]
+
+    # Bounded stream reader stops once limit is exceeded instead of reading entire stream
+    class CountingUploadStream:
+        def __init__(self, total_size: int) -> None:
+            self.remaining = total_size
+            self.bytes_read = 0
+
+        async def read(self, size: int = -1) -> bytes:
+            if self.remaining <= 0:
+                return b""
+            to_read = self.remaining if size < 0 else min(size, self.remaining)
+            self.remaining -= to_read
+            self.bytes_read += to_read
+            return b"a" * to_read
+
+    exact_stream = CountingUploadStream(1024)
+    exact_data = asyncio.run(_read_upload_bytes_limited(exact_stream, 1024))  # type: ignore[arg-type]
+    assert len(exact_data) == 1024
+    assert exact_stream.bytes_read == 1024
+
+    huge_stream = CountingUploadStream(50 * 1024)
+    with pytest.raises(HTTPException) as exc_info:
+        asyncio.run(_read_upload_bytes_limited(huge_stream, 1024))  # type: ignore[arg-type]
+    assert exc_info.value.status_code == 413
+    assert huge_stream.bytes_read == 1025
+
+    # No assets or files were written from any of the rejected uploads
+    assert client.get("/api/assets").json()["items"] == []
+    assert list((tmp_path / "uploads").iterdir()) == []
 
 
 def test_start_bat_encoding_and_cmd_syntax(tmp_path: Path) -> None:
